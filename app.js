@@ -257,6 +257,8 @@ function initializeApp() {
     document.getElementById('options-btn').addEventListener('click', openOptionsDialog);
     document.getElementById('options-close').addEventListener('click', closeOptionsDialog);
     document.getElementById('theme-toggle').addEventListener('change', toggleTheme);
+    document.getElementById('openrouter-key-input').addEventListener('change', saveOpenRouterApiKey);
+    document.getElementById('openrouter-model-input').addEventListener('change', saveOpenRouterModel);
 
     // Close options dialog when clicking overlay
     document.getElementById('options-overlay').addEventListener('click', function(e) {
@@ -288,6 +290,7 @@ function initializeApp() {
 
     // Load saved application settings
     loadSavedTheme();
+    loadOpenRouterSettings();
 
     // Apply saved summary width to initial layout
     updateAllSceneDividers();
@@ -296,6 +299,7 @@ function initializeApp() {
 }
 
 function openOptionsDialog() {
+    loadOpenRouterSettings();
     document.getElementById('options-overlay').classList.add('show');
 }
 
@@ -315,6 +319,27 @@ function loadSavedTheme() {
     const isDark = savedTheme === 'dark';
     document.body.className = isDark ? 'dark-theme' : 'light-theme';
     document.getElementById('theme-toggle').checked = isDark;
+}
+
+function loadOpenRouterSettings() {
+    const keyInput = document.getElementById('openrouter-key-input');
+    const modelInput = document.getElementById('openrouter-model-input');
+    if (keyInput) {
+        keyInput.value = localStorage.getItem('openrouter_api_key') || '';
+    }
+    if (modelInput) {
+        modelInput.value = localStorage.getItem('openrouter_model') || 'openai/gpt-4o-mini';
+    }
+}
+
+function saveOpenRouterApiKey() {
+    const value = document.getElementById('openrouter-key-input').value.trim();
+    localStorage.setItem('openrouter_api_key', value);
+}
+
+function saveOpenRouterModel() {
+    const value = document.getElementById('openrouter-model-input').value.trim();
+    localStorage.setItem('openrouter_model', value);
 }
 
 function newProject() {
@@ -1069,7 +1094,8 @@ function renderStory() {
 
             const generatePromptBtn = document.createElement('button');
             generatePromptBtn.className = 'generate-prompt-btn';
-            generatePromptBtn.textContent = 'Generate Prompt';
+            // Updated button to reflect automatic OpenRouter generation
+            generatePromptBtn.textContent = 'Generate Scene';
             generatePromptBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 generatePromptForScene(chapterIndex, sceneIndex);
@@ -1853,15 +1879,35 @@ function populateSystemPromptDropdowns() {
     });
 }
 
-function generatePromptForScene(chapterIndex, sceneIndex) {
+// Generate a prompt for the given scene and automatically send it to OpenRouter
+async function generatePromptForScene(chapterIndex, sceneIndex) {
     const chapter = story.getChapter(chapterIndex);
     const scene = chapter.getScene(sceneIndex);
-    
+
     // Generate the actual prompt content
     const promptText = generateFullPrompt(chapterIndex, sceneIndex);
-    
-    // Show the prompt in the dialog
-    showPromptDialog(promptText);
+
+    // If no API key is configured, fall back to showing the prompt
+    if (!localStorage.getItem('openrouter_api_key')) {
+        showPromptDialog(promptText);
+        return;
+    }
+
+    try {
+        // Send the prompt to OpenRouter and get the completion
+        const completion = await sendPromptToOpenRouter(promptText);
+
+        if (completion) {
+            // Update scene text with the AI-generated content
+            updateScene(chapterIndex, sceneIndex, null, completion);
+            // Re-render the story to reflect changes in the UI
+            renderStory();
+        }
+    } catch (error) {
+        console.error('OpenRouter request failed:', error);
+        // Fallback: show the prompt so the user can handle manually
+        showPromptDialog(promptText);
+    }
 }
 
 function generateFullPrompt(chapterIndex, sceneIndex) {
@@ -1984,8 +2030,41 @@ function generateFullPrompt(chapterIndex, sceneIndex) {
         promptParts.push(`    ${scene.summary}`);
         promptParts.push("</scene_to_write>");
     }
-    
+
     return promptParts.join("\n");
+}
+
+// Send the composed prompt to OpenRouter and return the model's completion text
+async function sendPromptToOpenRouter(promptText) {
+    const apiKey = localStorage.getItem('openrouter_api_key');
+    const model = localStorage.getItem('openrouter_model') || 'openai/gpt-4o-mini';
+
+    if (!apiKey) {
+        showStatusMessage('OpenRouter API key is not set. Add it in Options.', 'error');
+        return '';
+    }
+
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`,
+            'HTTP-Referer': 'https://github.com/novel-prompter',
+            'X-Title': 'Novel Prompter'
+        },
+        body: JSON.stringify({
+            model: model,
+            messages: [{ role: 'user', content: promptText }]
+        })
+    });
+
+    if (!response.ok) {
+        const err = await response.text();
+        throw new Error(err);
+    }
+
+    const data = await response.json();
+    return data.choices?.[0]?.message?.content?.trim() || '';
 }
 
 // Helper function to extract highlighted entries from text
