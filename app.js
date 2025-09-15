@@ -1,4 +1,4 @@
-const path = window.require('path');
+import { Detail, Entry, Scene, Chapter, Story, SystemPrompt, DetailRegistry, DetailType } from './data.js';
 
 // Initialize application data
 let entries = [];
@@ -1216,19 +1216,10 @@ function saveProject() {
         detailRegistry: detailRegistry.toJSON() // Save detail registry
     };
 
-    if (currentFilePath && isElectron()) {
-        // Save to existing file (true overwrite in Electron) - NO DIALOG
-        saveProjectToFile(currentFilePath, projectData);
-    } else if (isElectron()) {
-        // New file - open Save As dialog
-        const filename = `${projectTitle.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`;
-        saveProjectAsDialog(projectData, filename);
-    } else {
-        // Browser fallback - download
-        const filename = `${projectTitle.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`;
-        downloadProject(filename, projectData);
-        markAsSaved();
-    }
+    const filename = `${projectTitle.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`;
+    downloadProject(filename, projectData);
+    currentFilePath = filename;
+    markAsSaved();
 }
 
 function saveAsProject() {
@@ -1255,14 +1246,9 @@ function saveAsProject() {
     
     const filename = `${projectTitle.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`;
     
-    if (isElectron()) {
-        saveProjectAsDialog(projectData, filename);
-    } else {
-        // Browser fallback - download
-        downloadProject(filename, projectData);
-        currentFilePath = filename;
-        markAsSaved();
-    }
+    downloadProject(filename, projectData);
+    currentFilePath = filename;
+    markAsSaved();
 }
 
 // Helper function to download project
@@ -1305,33 +1291,18 @@ function downloadProject(filename, projectData = null) {
 }
 
 function loadProject() {
-    if (isElectron()) {
-        loadProjectDialog();
-    } else {
-        // Browser fallback
-        if (hasUnsavedChanges) {
-            const confirmLoad = confirm('You have unsaved changes. Are you sure you want to load a new project? Your current changes will be lost.');
-            if (!confirmLoad) {
-                return;
-            }
+    if (hasUnsavedChanges) {
+        const confirmLoad = confirm('You have unsaved changes. Are you sure you want to load a new project? Your current changes will be lost.');
+        if (!confirmLoad) {
+            return;
         }
-        document.getElementById('load-file-input').click();
     }
+    document.getElementById('load-file-input').click();
 }
 
 // Helper function to extract filename from path
 function getBasename(filePath) {
-    if (isElectron()) {
-        try {
-            const path = window.require('path');
-            return path.basename(filePath);
-        } catch (error) {
-            // Fallback if path module fails
-            return filePath.split(/[\\/]/).pop();
-        }
-    } else {
-        return filePath.split(/[\\/]/).pop();
-    }
+    return filePath.split(/[\\/]/).pop();
 }
 
 // Update the title to show current filename when applicable
@@ -1345,13 +1316,7 @@ function updateTitle() {
     
     titleElement.value = displayTitle;
     
-    // Update window title in Electron
-    if (isElectron() && currentFilePath) {
-        const filename = getBasename(currentFilePath);
-        document.title = `${displayTitle} - ${filename} - Novel Prompter`;
-    } else {
-        document.title = `${displayTitle} - Novel Prompter`;
-    }
+    document.title = `${displayTitle} - Novel Prompter`;
 }
 
 function handleFileLoad(event) {
@@ -1444,12 +1409,8 @@ function loadProjectData(projectData) {
         );
     }
     
-    // Keep currentFilePath as set by the loading function
-    // In Electron, this will be the actual file path
-    // In browser mode, this will remain null (which is correct)
-    if (!isElectron()) {
-        currentFilePath = null; // Only reset in browser mode
-    }
+    // Reset current file path in browser mode
+    currentFilePath = null;
     
     // Re-render everything
     renderEntries();
@@ -2227,95 +2188,7 @@ function showStatusMessage(message, type = "info", duration = 2000) {
     }, duration);
 }
 
-// Check if we're running in Electron
-function isElectron() {
-    return typeof window !== 'undefined' && window.process && window.process.type;
-}
-
-// Electron-specific file operations
-async function saveProjectToFile(filePath, projectData) {
-    if (!isElectron()) {
-        showStatusMessage("File system access not available in browser mode", "error");
-        return false;
-    }
-
-    try {
-        const content = JSON.stringify(projectData, null, 2);
-        const { ipcRenderer } = window.require('electron');
-        const result = await ipcRenderer.invoke('save-file', filePath, content);
-        
-        if (result.success) {
-            currentFilePath = result.filePath;
-            markAsSaved();
-            showStatusMessage("Project saved successfully!", "success");
-            return true;
-        } else {
-            showStatusMessage("Failed to save: " + result.error, "error");
-            return false;
-        }
-    } catch (error) {
-        showStatusMessage("Save error: " + error.message, "error");
-        return false;
-    }
-}
-
-async function saveProjectAsDialog(projectData, defaultName) {
-    if (!isElectron()) {
-        // Fallback to download for browser mode
-        downloadProject(defaultName, projectData);
-        return true;
-    }
-
-    try {
-        const content = JSON.stringify(projectData, null, 2);
-        const { ipcRenderer } = window.require('electron');
-        const result = await ipcRenderer.invoke('save-file-as', content, defaultName);
-        
-        if (result.success) {
-            currentFilePath = result.filePath;
-            markAsSaved();
-            showStatusMessage("Project saved as: " + getBasename(result.filePath), "success");
-            return true;
-        } else if (result.error !== 'Save cancelled') {
-            showStatusMessage("Failed to save: " + result.error, "error");
-        }
-        return false;
-    } catch (error) {
-        showStatusMessage("Save error: " + error.message, "error");
-        return false;
-    }
-}
-
-async function loadProjectDialog() {
-    if (hasUnsavedChanges) {
-        const confirmLoad = confirm('You have unsaved changes. Are you sure you want to load a new project? Your current changes will be lost.');
-        if (!confirmLoad) {
-            return;
-        }
-    }
-
-    if (!isElectron()) {
-        // Fallback to file input for browser mode
-        document.getElementById('load-file-input').click();
-        return;
-    }
-
-    try {
-        const { ipcRenderer } = window.require('electron');
-        const result = await ipcRenderer.invoke('load-file');
-        
-        if (result.success) {
-            const projectData = JSON.parse(result.content);
-            currentFilePath = result.filePath;
-            loadProjectData(projectData);
-            showStatusMessage("Project loaded: " + getBasename(result.filePath), "success");
-        } else if (result.error !== 'Load cancelled') {
-            showStatusMessage("Failed to load: " + result.error, "error");
-        }
-    } catch (error) {
-        showStatusMessage("Load error: " + error.message, "error");
-    }
-}
+// Electron-specific utilities removed; browser version uses download and file input
 
 function exportStory() {
     openExportDialog();
@@ -2606,30 +2479,9 @@ function showUnsavedChangesDialog() {
         "Unsaved Changes",
         "You have unsaved changes that will be lost if you close the application. Are you sure you want to close anyway?",
         function() {
-            // User confirmed - close anyway
-            hasUnsavedChanges = false; // Prevent the dialog from showing again
+            hasUnsavedChanges = false;
             closeGenericConfirmationDialog();
-            
-            // Close the app immediately
-            if (isElectron()) {
-                // Use the modern Electron API via IPC
-                if (window.electronAPI && window.electronAPI.closeWindow) {
-                    window.electronAPI.closeWindow();
-                } else {
-                    // Fallback: try to use window.close() or force close
-                    try {
-                        window.close();
-                    } catch (e) {
-                        // If window.close() fails, try to force quit
-                        if (window.electronAPI && window.electronAPI.quit) {
-                            window.electronAPI.quit();
-                        }
-                    }
-                }
-            } else {
-                // In browser, close the tab/window
-                window.close();
-            }
+            window.close();
         }
     );
 }

@@ -1,5 +1,5 @@
 // DetailRegistry class - manages detail types and their possible values
-class DetailRegistry {
+export class DetailRegistry {
     constructor() {
         this.detailTypes = new Map(); // Map<string, DetailType>
     }
@@ -73,7 +73,7 @@ class DetailRegistry {
 }
 
 // DetailType class - represents a specific detail type with its configuration
-class DetailType {
+export class DetailType {
     constructor(title, valueType = 'text', possibleValues = []) {
         this.title = title;
         this.valueType = valueType; // 'text' or 'combobox'
@@ -124,7 +124,7 @@ class DetailType {
 /**
  * Detail class - contains title and value fields
  */
-class Detail {
+export class Detail {
     constructor(title = '', value = '') {
         this.title = title; // text
         this.value = value; // text
@@ -146,7 +146,7 @@ class Detail {
  * Entry class - main entry with title, type, global, description, and details fields
  * UPDATED: global is now boolean, details is now an array of Detail objects
  */
-class Entry {
+export class Entry {
     constructor(title = '', type = '', global = false, description = '', details = []) {
         this.title = title;           // text
         this.type = type;             // text
@@ -206,7 +206,7 @@ class Entry {
 /**
  * Scene class - contains text and summary fields
  */
-class Scene {
+export class Scene {
     constructor(text = '', summary = '') {
         this.text = text;       // text
         this.summary = summary; // text
@@ -227,7 +227,7 @@ class Scene {
 /**
  * Chapter class - contains a numbered list of Scene objects
  */
-class Chapter {
+export class Chapter {
     constructor() {
         this.scenes = []; // numbered list (array) of Scene objects
     }
@@ -279,7 +279,7 @@ class Chapter {
 /**
  * Story class - contains a numbered list of Chapter objects
  */
-class Story {
+export class Story {
     constructor() {
         this.chapters = []; // numbered list (array) of Chapter objects
     }
@@ -352,7 +352,7 @@ class Story {
 
 // SystemPrompt class - stores system prompt configuration
 // SystemPrompt class - stores system prompt configuration
-class SystemPrompt {
+export class SystemPrompt {
     constructor(systemPrompt = "", styleGuide = "", storyGenre = "Fantasy", tense = "Past", language = "English (US)", pointOfView = "3rd Person", character = "") {
         this.systemPrompt = systemPrompt;
         this.styleGuide = styleGuide;
@@ -423,10 +423,3 @@ class SystemPrompt {
         ];
     }
 }
-
-
-// Export classes for use in other modules (if using Node.js modules)
-if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { Detail, Entry, Scene, Chapter, Story, SystemPrompt, DetailRegistry, DetailType };
-}
-
